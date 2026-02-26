@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Owner Panel - Shihab Enterprise</title>
+<style>
+body{
+  font-family:Arial,sans-serif;
+  background:#f4f6f8;
+  margin:0;
+  padding:0;
+}
+/* HEADER */
+header{
+  background:#0d6efd;
+  color:white;
+  padding:20px;
+  text-align:center;
+}
+header h2{margin:0;}
+.container{
+  max-width:1000px;
+  margin:20px auto;
+  padding:20px;
+  background:white;
+  border-radius:8px;
+  display:none; /* hidden until PIN correct */
+}
+input, select, textarea{
+  width:100%;
+  padding:10px;
+  margin:6px 0;
+  border:1px solid #ccc;
+  border-radius:6px;
+  box-sizing:border-box;
+}
+button{
+  padding:10px 16px;
+  border:none;
+  border-radius:6px;
+  cursor:pointer;
+  font-weight:600;
+  color:white;
+  margin-top:10px;
+  transition:.2s;
+  box-sizing:border-box;
+}
+button:hover{opacity:.9; transform:translateY(-1px);}
+.btn-save{background:#198754;}
+.btn-remove{background:#dc3545;}
+.btn-edit{background:#0d6efd;}
+.btn-reset{background:#6c757d;}
+.btn-back{background:#6c757d;}
+.products-list{
+  margin-top:15px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.product-card{
+  background:white;
+  border:1px solid #ddd;
+  border-radius:8px;
+  padding:12px;
+  display:flex;
+  align-items:center;
+  transition:.3s;
+  flex-wrap:wrap;
+}
+.product-card img{
+  width:80px;
+  height:80px;
+  object-fit:cover;
+  border-radius:6px;
+  margin-right:10px;
+  flex-shrink:0;
+}
+.product-card:hover{
+  transform:translateY(-2px);
+  box-shadow:0 6px 15px rgba(0,0,0,0.1);
+}
+.flex-right{
+  margin-left:auto;
+  display:flex;
+  gap:6px;
+  flex-shrink:0;
+  flex-wrap:wrap;
+}
+
+/* MOBILE RESPONSIVE */
+@media (max-width:768px){
+  .product-card{
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .product-card img{
+    margin-bottom:10px;
+    margin-right:0;
+    width:100%;
+    height:auto;
+  }
+  .flex-right{
+    width:100%;
+    justify-content: flex-start;
+    margin-top:10px;
+  }
+  button{
+    width:100%;
+    margin-top:6px;
+  }
+}
+
+/* PIN MODAL */
+#pinModal{
+  position:fixed;
+  top:0; left:0;
+  width:100%; height:100%;
+  background:rgba(0,0,0,0.6);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  z-index:9999;
+}
+#pinModalContent{
+  background:white;
+  padding:30px;
+  border-radius:10px;
+  text-align:center;
+  width:90%;
+  max-width:400px;
+  box-shadow:0 6px 18px rgba(0,0,0,0.2);
+}
+#pinInput{
+  padding:10px;
+  font-size:18px;
+  width:100%;
+  margin-top:15px;
+  border-radius:6px;
+  border:1px solid #ccc;
+  box-sizing:border-box;
+}
+#pinSubmit{
+  background:#0d6efd;
+  margin-top:15px;
+  width:100%;
+}
+#pinError{
+  color:red;
+  margin-top:10px;
+}
+</style>
+</head>
+<body>
+
+<header><h2>Owner Panel - Shihab Enterprise</h2></header>
+
+<div class="container" id="ownerContent">
+
+  <h3>Add / Edit Product</h3>
+
+  <label>Product Name</label>
+  <input type="text" id="pname">
+
+  <label>Price</label>
+  <input type="number" id="pprice">
+
+  <label>Availability</label>
+  <select id="pavail">
+    <option value="In Stock">In Stock</option>
+    <option value="Out of Stock">Out of Stock</option>
+  </select>
+
+  <label>Details</label>
+  <textarea id="pdetails" rows="4" placeholder="Enter product details..."></textarea>
+
+  <label>Photo</label>
+  <input type="file" id="pimg1" accept="image/*">
+
+  <div style="margin-top:10px;">
+    <button type="button" class="btn-save" id="saveBtn">Save Product</button>
+    <button type="button" class="btn-reset" id="resetBtn">Reset Form</button>
+    <button type="button" class="btn-back" id="backBtn">Back</button>
+  </div>
+
+  <hr>
+
+  <h3>Products List</h3>
+  <div class="products-list" id="plist"></div>
+
+</div>
+
+<!-- PIN Modal -->
+<div id="pinModal">
+  <div id="pinModalContent">
+    <h3>Enter PIN to access Owner Panel</h3>
+    <input type="password" id="pinInput" placeholder="Enter PIN">
+    <button id="pinSubmit">Submit</button>
+    <div id="pinError"></div>
+  </div>
+</div>
+
+<script>
+let products = JSON.parse(localStorage.getItem("allProducts")) || [];
+let editIndex = -1;
+
+// PIN LOGIC
+const OWNER_PIN = "1234"; // Change PIN here
+document.getElementById("pinSubmit").onclick = function(){
+  const enteredPin = document.getElementById("pinInput").value;
+  const errorDiv = document.getElementById("pinError");
+  if(enteredPin === OWNER_PIN){
+    document.getElementById("pinModal").style.display = "none";
+    document.getElementById("ownerContent").style.display = "block";
+  } else {
+    errorDiv.textContent = "Wrong PIN! Try again.";
+    document.getElementById("pinInput").value = "";
+  }
+}
+
+// Compress image to smaller size
+function compressImage(file, maxWidth = 200, maxHeight = 200){
+  return new Promise(resolve => {
+    if(!file) resolve("");
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if(w > maxWidth){
+          h = h * (maxWidth / w);
+          w = maxWidth;
+        }
+        if(h > maxHeight){
+          w = w * (maxHeight / h);
+          h = maxHeight;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.7)); // compress quality 0.7
+      }
+      img.src = e.target.result;
+    }
+    reader.readAsDataURL(file);
+  });
+}
+
+// Save / Update Product
+async function saveProduct(){
+  let pname = document.getElementById("pname").value.trim();
+  let pprice = document.getElementById("pprice").value;
+  let pavail = document.getElementById("pavail").value;
+  let pdetails = document.getElementById("pdetails").value.trim();
+  let pimg1 = document.getElementById("pimg1").files[0];
+
+  if(!pname || !pprice || (!pimg1 && editIndex === -1)){
+    alert("Product Name, Price and Photo required!");
+    return;
+  }
+
+  let img1 = "";
+  if(editIndex > -1) img1 = products[editIndex].img1;
+  if(pimg1) img1 = await compressImage(pimg1);
+
+  let productData = {name:pname, price:pprice, avail:pavail, details:pdetails, img1:img1};
+
+  if(editIndex > -1){
+    products[editIndex] = productData;
+    alert("Product updated!");
+  } else {
+    products.push(productData);
+    alert("Product saved!");
+  }
+
+  localStorage.setItem("allProducts", JSON.stringify(products));
+  editIndex = -1;
+  clearForm();
+  renderOwner();
+}
+
+// Clear form
+function clearForm(){
+  document.getElementById("pname").value = "";
+  document.getElementById("pprice").value = "";
+  document.getElementById("pavail").value = "In Stock";
+  document.getElementById("pdetails").value = "";
+  document.getElementById("pimg1").value = "";
+}
+
+// Edit product
+function editProduct(i){
+  editIndex = i;
+  let p = products[i];
+  document.getElementById("pname").value = p.name;
+  document.getElementById("pprice").value = p.price;
+  document.getElementById("pavail").value = p.avail;
+  document.getElementById("pdetails").value = p.details;
+}
+
+// Remove product
+function removeProduct(i){
+  if(confirm("Remove this product?")){
+    products.splice(i,1);
+    localStorage.setItem("allProducts", JSON.stringify(products));
+    renderOwner();
+  }
+}
+
+// Render all products dynamically
+function renderOwner(){
+  const list = document.getElementById("plist");
+  list.innerHTML = "";
+  for(let i=products.length-1; i>=0; i--){
+    const p = products[i];
+    const idx = i;
+    const card = document.createElement("div");
+    card.className = "product-card";
+    card.innerHTML = `
+      ${p.img1 ? `<img src="${p.img1}" alt="${p.name}">` : ""}
+      <div>
+        <b>${p.name}</b><br>
+        ৳${p.price}<br>
+        ${p.avail}<br>
+        <small>${p.details}</small>
+      </div>
+      <div class="flex-right">
+        <button class="btn-edit" onclick="editProduct(${idx})">Edit</button>
+        <button class="btn-remove" onclick="removeProduct(${idx})">Remove</button>
+      </div>
+    `;
+    list.appendChild(card);
+  }
+}
+
+// Button bindings
+document.getElementById("saveBtn").onclick = saveProduct;
+document.getElementById("resetBtn").onclick = function(){ editIndex=-1; clearForm(); }
+document.getElementById("backBtn").onclick = function(){ window.location.href = "index.html"; }
+
+// Initial render
+renderOwner();
+</script>
+
+</body>
+</html>
